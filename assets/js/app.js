@@ -128,26 +128,25 @@ function card(o){
   const phrase=cortarTexto(hook(o).frase||hook(o).detalle||'',62);
   const benefits=cardQuickBenefits(o);
   const seller=o.tienda_oficial||o.nombre_tienda||o.vendido_por||'';
-  const verified=o.tienda_oficial_verificada===true;
-  return `<article class="card visual-offer-card ${diario||mejorBanco?'has-coupon':'no-coupon'}" data-product-id="${id}" role="button" tabindex="0" aria-label="Ver precio y condiciones de ${esc(o.titulo||'producto')}">
+  const verified=Boolean(o.tienda_oficial)||o.tienda_oficial_verificada===true;
+  return `<article class="card visual-offer-card ${diario||mejorBanco?'has-coupon':'no-coupon'}" data-product-id="${id}" role="button" tabindex="0" aria-label="Ver detalles, precio y condiciones de ${esc(o.titulo||'producto')}">
     <div class="media">
       <img loading="lazy" src="${esc(o.img_url)}" alt="${esc(o.titulo)}">
       <span class="discount">${pct?'-'+pct+'%':'OFERTA'}</span>
       <span class="fresh">${age(o.fecha_captura)}</span>
     </div>
     <div class="body">
-      ${seller?`<div class="card-seller"><span>${esc(seller)}</span>${verified?'<b title="Tienda oficial verificada">✓</b>':''}</div>`:''}
+      ${seller?`<div class="card-seller"><span>${esc(seller)}</span>${verified?'<img class="card-verified-icon" src="assets/icons/verificado.png" alt="Tienda oficial verificada" title="Tienda oficial verificada">':''}</div>`:''}
       <div class="title">${esc(o.titulo)}</div>
       ${phrase?`<div class="card-micro-hook">${esc(phrase)}</div>`:''}
       <div class="card-best-price">
         <span>🔥 ${diario||mejorBanco?'Mejor precio estimado':'Precio actual'}</span>
         <strong>${money(finalPrice)}</strong>
         ${old>finalPrice?`<div><s>${money(old)}</s>${ahorro?`<b>Ahorras ${money(ahorro)} · ${ahorroPct}%</b>`:''}</div>`:''}
-        ${ahorroPct?`<div class="card-saving-track" aria-label="Ahorro estimado de ${ahorroPct}%"><span style="width:${ahorroPct}%"></span></div>`:''}
       </div>
       ${cardCouponPieces(o)}
       ${benefits?`<div class="card-quick-benefits">${benefits}</div>`:''}
-      <button class="card-detail-cta" type="button" data-open-product="${id}">Ver precio y condiciones</button>
+      <button class="card-detail-cta" type="button" data-open-product="${id}" aria-label="Ver detalles, precio y condiciones de ${esc(o.titulo||'producto')}"><span class="card-cta-icon" aria-hidden="true"><img src="assets/icons/view.png" alt=""></span><span class="card-cta-copy"><strong>Ver detalles</strong><small>Precio, cupones y condiciones</small></span><span class="card-cta-chevron" aria-hidden="true">›</span></button>
       <p class="card-estimate-note">${diario||mejorBanco?'Precio estimado. Confirma acumulación y total final en Mercado Libre.':'Consulta condiciones y disponibilidad antes de comprar.'}</p>
     </div>
   </article>`
@@ -183,7 +182,7 @@ function latestCouponPanelHTML(o){const best=cuponesPara(o)[0];if(!best)return''
 function latestSellerCouponHTML(o){const texto=String(o.cupon_vendedor||'').trim();if(!texto)return'';return `<div class="latest-seller-coupon"><span aria-hidden="true">🎟️</span><span><strong>Cupón disponible en la publicación</strong><small>Revisa las condiciones directamente dentro de Mercado Libre.</small></span></div>`}
 function latestDirectPriceHTML(o){if(!(+o.p_act||0))return'';return `<div class="latest-direct-price"><span class="latest-direct-icon" aria-hidden="true">✓</span><span><strong>Precio directo, sin cupón general</strong><small>No necesitas ingresar un código para obtener el precio mostrado.</small></span></div>`}
 function latestBenefitsHTML(o){const tags=etiquetasProducto(o,false).filter(tag=>tag.kind!=='coupon').slice(0,4);if(!tags.length)return'';return `<div class="latest-benefits">${tags.map(tag=>`<span class="latest-benefit latest-benefit-${esc(tag.kind)}">${esc(tag.text)}</span>`).join('')}</div>`}
-function latestCard(o){const precio=+o.p_act||0,anterior=+o.p_orig||0,porcentaje=+o.pct_descuento||0,ahorro=Math.max(0,anterior-precio),copy=fullHook(o),tieneCuponGeneral=cuponesPara(o).length>0,idProducto=o.id_mlm||o.id||'';return `<div class="latest-visual"><div class="latest-image"><img src="${esc(o.img_url)}" alt="${esc(o.titulo||'Producto en oferta')}"><span class="latest-discount ${porcentaje>0?'':'latest-discount-generic'}">${porcentaje>0?'-'+porcentaje+'%':'OFERTA'}</span><span class="latest-decoration latest-decoration-left" aria-hidden="true">✦</span></div><div class="latest-smart-message"><span aria-hidden="true">🛒</span><span><strong>Compra inteligente,</strong><small>ahorra más</small></span></div></div><div class="latest-info">${latestStoreHTML(o)}<h3 class="latest-title">${esc(o.titulo||'Última oferta publicada')}</h3>${copy.frase?`<div class="latest-copy-lead">${esc(copy.frase)}</div>`:''}${copy.detalle?`<p class="latest-copy-description">${esc(cortarTexto(copy.detalle,240))}</p>`:''}<div class="latest-price-row"><div class="latest-price-group">${anterior>precio?`<div class="latest-old">${money(anterior)}</div>`:''}<div class="latest-price">${money(precio)}</div></div>${ahorro>0?`<div class="latest-save">Ahorras ${money(ahorro)}</div>`:''}</div>${tieneCuponGeneral?latestCouponPanelHTML(o):latestDirectPriceHTML(o)}${latestSellerCouponHTML(o)}${latestBenefitsHTML(o)}<a class="latest-action market-action" href="${esc(destinoOferta(o))}" target="_blank" rel="nofollow noopener" data-offer-link data-product-id="${esc(idProducto)}"><span>Ver producto en Mercado Libre</span><span class="external-arrow" aria-hidden="true"><img src="icons/redirigir.png" alt=""></span></a><p class="latest-legal-note">Precio, disponibilidad y condiciones pueden cambiar. Confirma el importe final antes de comprar.</p></div>`}function urgenciaOferta(o){const best=cuponesPara(o)[0],f=best?fechaFinCupon(best):null,ms=f?f-Date.now():null;if(ms!==null&&ms>0&&ms<=72*36e5)return textoVigencia(best);const escasez=String(o.escasez||'').trim();if(escasez)return escasez;const badge=`${o.etiqueta_badge||''} ${o.tag_top||''}`;if(/últimas|ultima[s]? unidad|por terminar|última oportunidad|se agota/i.test(badge))return badge.trim();return''}function endingCard(o){return `<article class="ending-card" data-ending-id="${esc(o.id_mlm||o.id||'')}" role="button" tabindex="0"><img loading="lazy" src="${esc(o.img_url)}" alt="${esc(o.titulo)}"><div class="ending-info"><span class="ending-status">${esc(urgenciaOferta(o))}</span><div class="ending-title">${esc(o.titulo)}</div><div class="ending-price">${money(o.p_act)}</div></div></article>`}function renderEnding(){const section=$('#por-terminar'),grid=$('#endingGrid');const data=offers.filter(o=>urgenciaOferta(o)).slice(0,3);if(!data.length){section.hidden=true;grid.innerHTML='';return}grid.innerHTML=data.map(endingCard).join('');section.hidden=false}function renderLatest(){const section=$('#ultima-oferta'),target=$('#latestOffer');if(!offers.length){section.hidden=true;target.innerHTML='';return}const ultima=offers.slice().sort((a,b)=>new Date(b.fecha_captura)-new Date(a.fecha_captura))[0];target.innerHTML=latestCard(ultima);section.hidden=false}function detalleCuponHTML(o){
+function latestCard(o){const precio=+o.p_act||0,anterior=+o.p_orig||0,porcentaje=+o.pct_descuento||0,ahorro=Math.max(0,anterior-precio),copy=fullHook(o),tieneCuponGeneral=cuponesPara(o).length>0,idProducto=o.id_mlm||o.id||'';return `<div class="latest-visual"><div class="latest-image"><img src="${esc(o.img_url)}" alt="${esc(o.titulo||'Producto en oferta')}"><span class="latest-discount ${porcentaje>0?'':'latest-discount-generic'}">${porcentaje>0?'-'+porcentaje+'%':'OFERTA'}</span><span class="latest-decoration latest-decoration-left" aria-hidden="true">✦</span></div><div class="latest-smart-message"><span aria-hidden="true">🛒</span><span><strong>Compra inteligente,</strong><small>ahorra más</small></span></div></div><div class="latest-info">${latestStoreHTML(o)}<h3 class="latest-title">${esc(o.titulo||'Última oferta publicada')}</h3>${copy.frase?`<div class="latest-copy-lead">${esc(copy.frase)}</div>`:''}${copy.detalle?`<p class="latest-copy-description">${esc(cortarTexto(copy.detalle,240))}</p>`:''}<div class="latest-price-row"><div class="latest-price-group">${anterior>precio?`<div class="latest-old">${money(anterior)}</div>`:''}<div class="latest-price">${money(precio)}</div></div>${ahorro>0?`<div class="latest-save">Ahorras ${money(ahorro)}</div>`:''}</div>${tieneCuponGeneral?latestCouponPanelHTML(o):latestDirectPriceHTML(o)}${latestSellerCouponHTML(o)}${latestBenefitsHTML(o)}<a class="latest-action market-action" href="${esc(destinoOferta(o))}" target="_blank" rel="nofollow noopener" data-offer-link data-product-id="${esc(idProducto)}"><span class="cta-market-icon" aria-hidden="true"><img src="assets/icons/carro-de-la-compra.png?v=20261119-16" alt=""></span><span class="cta-market-copy"><strong>Ver oferta</strong><small>Comprar en Mercado Libre</small></span><span class="cta-market-chevron" aria-hidden="true">›</span></a><p class="latest-legal-note">Precio, disponibilidad y condiciones pueden cambiar. Confirma el importe final antes de comprar.</p></div>`}function urgenciaOferta(o){const best=cuponesPara(o)[0],f=best?fechaFinCupon(best):null,ms=f?f-Date.now():null;if(ms!==null&&ms>0&&ms<=72*36e5)return textoVigencia(best);const escasez=String(o.escasez||'').trim();if(escasez)return escasez;const badge=`${o.etiqueta_badge||''} ${o.tag_top||''}`;if(/últimas|ultima[s]? unidad|por terminar|última oportunidad|se agota/i.test(badge))return badge.trim();return''}function endingCard(o){return `<article class="ending-card" data-ending-id="${esc(o.id_mlm||o.id||'')}" role="button" tabindex="0"><img loading="lazy" src="${esc(o.img_url)}" alt="${esc(o.titulo)}"><div class="ending-info"><span class="ending-status">${esc(urgenciaOferta(o))}</span><div class="ending-title">${esc(o.titulo)}</div><div class="ending-price">${money(o.p_act)}</div></div></article>`}function renderEnding(){const section=$('#por-terminar'),grid=$('#endingGrid');const data=offers.filter(o=>urgenciaOferta(o)).slice(0,3);if(!data.length){section.hidden=true;grid.innerHTML='';return}grid.innerHTML=data.map(endingCard).join('');section.hidden=false}function renderLatest(){const section=$('#ultima-oferta'),target=$('#latestOffer');if(!offers.length){section.hidden=true;target.innerHTML='';return}const ultima=offers.slice().sort((a,b)=>new Date(b.fecha_captura)-new Date(a.fecha_captura))[0];target.innerHTML=latestCard(ultima);section.hidden=false}function detalleCuponHTML(o){
   const combo=mejorCombinacionPara(o),diario=combo.diario,bancos=combo.bancos;
   if(!diario&&!bancos.length)return'';
 
@@ -198,7 +197,7 @@ function latestCard(o){const precio=+o.p_act||0,anterior=+o.p_orig||0,porcentaje
     <div class="payment-card-label">CUPÓN DIARIO</div>
     <div class="payment-card-price">${money(diario.precioFinal)}</div>
     <div class="payment-card-code"><code>${esc(diario.codigo)}</code><button class="copy-product-coupon" type="button" data-code="${esc(diario.codigo)}">Copiar</button></div>
-    <div class="payment-card-meta"><span>Compra mínima ${money(diario.minimo||0)}</span><span>Tope ${money(diario.maximo||0)}</span></div>
+    <div class="payment-card-meta"><span>Compra mínima ${money(+diario.compra_minima||0)}</span><span>Tope ${money(+diario.tope_maximo||0)}</span></div>
   </article>`:'';
 
   const prefs=obtenerFormasPagoPreferidas();
@@ -259,27 +258,34 @@ function extractionAlertsHTML(o){
 function productDetailHTML(o){
   const p=+o.p_act||0,old=+o.p_orig||0,pct=+o.pct_descuento||0,save=Math.max(0,old-p);
   const benefits=productBenefitItems(o);
-  const benefitHTML=benefits.length?`<section class="detail-benefits"><h3>Beneficios detectados</h3><div>${benefits.map(([k,v])=>`<span><small>${esc(k)}</small><b>${esc(v)}</b></span>`).join('')}</div></section>`:'';
+  const benefitHTML=benefits.length?`<section class="detail-benefits"><h3>Beneficios de la oferta</h3><div>${benefits.slice(0,6).map(([k,v])=>`<span><small>${esc(k)}</small><b>${esc(v)}</b></span>`).join('')}</div></section>`:'';
   const specs=descriptionFacts(o);
-  const specsHTML=specs?`<section class="detail-specs"><h3>Lo que incluye esta publicación</h3><ul>${specs}</ul></section>`:'';
+  const specsHTML=specs?`<section class="detail-specs detail-specs-visible"><h3>Características del producto</h3><div><ul>${specs}</ul></div></section>`:'';
   const store=o.tienda_oficial||o.nombre_tienda||o.vendido_por||'';
-  const sellerLine=store?`<div class="detail-seller-line"><span>Vendido por</span><b>${esc(store)}</b>${o.almacenado_por?`<span>· Enviado desde ${esc(o.almacenado_por)}</span>`:''}</div>`:'';
-  return `<div class="product-detail">
-    <div class="product-detail-media"><img src="${esc(o.img_url)}" alt="${esc(o.titulo)}">${pct?`<span class="product-detail-discount">-${pct}%</span>`:''}</div>
-    <div class="product-detail-content">
-      ${tiendaHTML(o,true)}
-      <h2 class="product-detail-title" id="productModalTitle">${esc(o.titulo||'Detalle del producto')}</h2>
-      ${sellerLine}
-      <div class="product-detail-copy">${fullHook(o).frase?`<div class="product-copy-lead">${esc(fullHook(o).frase)}</div>`:''}<div class="product-copy-body">${esc(fullHook(o).detalle)}</div></div>
-      <div class="product-detail-price-row"><div><div class="product-detail-old">${old>p?money(old):''}</div><div class="product-detail-price">${money(p)}</div></div>${save?`<span class="product-detail-save">Ahorras ${money(save)}</span>`:''}</div>
+  const verified=Boolean(o.tienda_oficial)||o.tienda_oficial_verificada===true;
+  const sellerLine=store?`<div class="detail-seller-line"><span>Vendido por</span><b>${esc(store)}</b>${verified?'<img src="assets/icons/verificado.png" alt="Tienda oficial verificada" title="Tienda oficial verificada">':''}${o.almacenado_por?`<span class="detail-fulfillment">· Enviado desde ${esc(o.almacenado_por)}</span>`:''}</div>`:'';
+  const hook=fullHook(o);
+  return `<div class="product-detail product-detail-v2">
+    <div class="product-detail-hero">
+      <div class="product-detail-media"><img src="${esc(o.img_url)}" alt="${esc(o.titulo)}">${pct?`<span class="product-detail-discount">-${pct}%</span>`:''}</div>
+      <div class="product-detail-content">
+        ${sellerLine}
+        <h2 class="product-detail-title" id="productModalTitle">${esc(o.titulo||'Detalle del producto')}</h2>
+        ${hook.frase?`<div class="product-copy-lead">${esc(hook.frase)}</div>`:''}
+        <div class="product-purchase-panel">
+          <div class="product-detail-price-row"><div><div class="product-detail-old">${old>p?`Antes ${money(old)}`:''}</div><div class="product-detail-price">${money(p)}</div></div>${save?`<span class="product-detail-save">Ahorras ${money(save)}${pct?` · ${pct}%`:''}</span>`:''}</div>
+          <a class="product-detail-action market-action" href="${esc(destinoOferta(o))}" target="_blank" rel="nofollow noopener"><span class="modal-cta-icon" aria-hidden="true"><img src="assets/icons/carro-de-la-compra.png" alt=""></span><span class="modal-cta-copy"><strong>Ver oferta</strong><small>Comprar en Mercado Libre</small></span><span class="modal-cta-chevron" aria-hidden="true">›</span></a>
+        </div>
+        ${benefitHTML}
+      </div>
+    </div>
+    <div class="product-detail-lower">
+      ${hook.detalle?`<section class="product-detail-copy"><h3>Sobre este producto</h3><div class="product-copy-body">${esc(hook.detalle)}</div></section>`:''}
       ${paymentPreferencesHTML()}
-      ${detalleCuponHTML(o)}
+      ${detalleCuponHTML(o)||`<section class="detail-coupon-empty" aria-label="Estado de cupones"><span class="coupon-empty-icon" aria-hidden="true">%</span><span><strong>Cupones para esta oferta</strong><small>No hay un cupón activo aplicable en este momento.</small></span></section>`}
       ${cleanSellerCouponInfo(o)}
-      ${benefitHTML}
       ${specsHTML}
-      ${extractionAlertsHTML(o)}
-      <div class="product-action-row"><button type="button" class="product-secondary-action share-product" data-product-id="${esc(o.id_mlm||o.id||'')}"><img class="action-icon" src="icons/share.png" alt="" aria-hidden="true"><span>Compartir oferta</span></button></div>
-      <a class="product-detail-action market-action" href="${esc(destinoOferta(o))}" target="_blank" rel="nofollow noopener"><span>Ver producto en Mercado Libre</span><span class="external-arrow" aria-hidden="true"><img src="icons/redirigir.png" alt=""></span></a>
+      <div class="product-action-row"><button type="button" class="product-secondary-action share-product" data-product-id="${esc(o.id_mlm||o.id||'')}"><span class="share-action-icon" aria-hidden="true"><img src="assets/icons/share.png" alt=""></span><span class="share-action-copy"><strong>Compartir oferta</strong><small>Enviar enlace a otra persona</small></span><span class="share-action-chevron" aria-hidden="true">›</span></button></div>
       <div class="share-status">Precio, disponibilidad, acumulación de cupones y condiciones pueden cambiar. Confirma el importe final antes de comprar.</div>
     </div>
   </div>`
