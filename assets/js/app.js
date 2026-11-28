@@ -61,7 +61,7 @@ function mejorCombinacionPara(o){
   const favoritas=bancos.filter(x=>esFormaPagoPreferida(x.banco));
   const mejorBanco=(favoritas[0]||bancos[0]||null);
   return {diario,bancos,mejorBanco,precioBase:base};
-}function fechaFinCupon(c){const v=c.fecha_fin||c.vigencia_fin||c.expira_en||c.fecha_vencimiento;const d=v?new Date(v):null;return d&&!isNaN(d)?d:null}function textoVigencia(c){const f=fechaFinCupon(c);if(!f)return'';const ms=f-Date.now();if(ms<=0)return'Finalizado';const h=Math.floor(ms/36e5),m=Math.floor(ms%36e5/6e4);return h<24?`Termina en ${h} h ${m} min`:`Vigente hasta ${f.toLocaleDateString('es-MX',{day:'numeric',month:'short'})}`}function couponMatchesHTML(o,latest=false){const best=cuponesPara(o)[0];if(!best)return'';const aviso=best.seleccionados?'Cumple la compra mínima. Confirma que el producto esté seleccionado.':'Cálculo estimado; valida el cupón al pagar.';const vig=textoVigencia(best);return `<div class="${latest?'latest-coupons':'coupon-match'}">${latest?'<h4>🎟️ Mejor cupón activo para esta oferta</h4>':'<div class="coupon-match-title">Mejor precio con cupón</div>'}<div class="coupon-option"><span class="coupon-code">${esc(best.codigo)}</span><span class="coupon-price">${money(best.precioFinal)}<small class="coupon-saving">Ahorras ${money(best.descuento)}</small></span></div>${vig?`<div class="coupon-expiry">⏱ ${esc(vig)}</div>`:''}<div class="coupon-tools"><button class="coupon-tool copy-product-coupon" type="button" data-code="${esc(best.codigo)}">Copiar cupón</button></div><div class="coupon-warning">${aviso}</div></div>`}function directPricePanelHTML(o){
+}function fechaFinCupon(c){const v=String(c.fecha_fin||c.vigencia_fin||c.expira_en||c.fecha_vencimiento||'').trim();if(!v)return null;const m=v.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return new Date(+m[1],+m[2]-1,+m[3],23,59,59);const d=new Date(v);return !isNaN(d)?d:null}function textoVigencia(c){const f=fechaFinCupon(c);if(!f)return'';const ms=f-Date.now();if(ms<=0)return'Finalizado';const h=Math.floor(ms/36e5),m=Math.floor(ms%36e5/6e4);return h<24?`Termina en ${h} h ${m} min`:`Vigente hasta ${f.toLocaleDateString('es-MX',{day:'numeric',month:'short'})}`}function couponMatchesHTML(o,latest=false){const best=cuponesPara(o)[0];if(!best)return'';const aviso=best.seleccionados?'Cumple la compra mínima. Confirma que el producto esté seleccionado.':'Cálculo estimado; valida el cupón al pagar.';const vig=textoVigencia(best);return `<div class="${latest?'latest-coupons':'coupon-match'}">${latest?'<h4>🎟️ Mejor cupón activo para esta oferta</h4>':'<div class="coupon-match-title">Mejor precio con cupón</div>'}<div class="coupon-option"><span class="coupon-code">${esc(best.codigo)}</span><span class="coupon-price">${money(best.precioFinal)}<small class="coupon-saving">Ahorras ${money(best.descuento)}</small></span></div>${vig?`<div class="coupon-expiry">⏱ ${esc(vig)}</div>`:''}<div class="coupon-tools"><button class="coupon-tool copy-product-coupon" type="button" data-code="${esc(best.codigo)}">Copiar cupón</button></div><div class="coupon-warning">${aviso}</div></div>`}function directPricePanelHTML(o){
   const precio=+o.p_act||0;
   const anterior=+o.p_orig||0;
   if(!precio)return'';
@@ -311,10 +311,234 @@ function card(o) {
     </div>
   </article>`;
 }
-function coupon(c,bank=false){let pct=+c.desc_pct||0,fixed=+c.desc_fijo||0,benefit=pct?`${Math.round(pct*100)}% de descuento`:`${money(fixed)} de descuento`;return`<article class="coupon ${bank?'bank':''}">${bank?`<span class="bankname">${esc(c.banco||'BANCO')}</span>`:''}<div class="codeline"><b>${esc(c.codigo)}</b><button class="copy" data-code="${esc(c.codigo)}">Copiar</button></div><div class="benefit">${benefit}</div><div class="meta">Compra mínima: ${money(c.compra_minima)} · Tope: ${money(c.tope_maximo)}${c.regla?'<br>'+esc(c.regla):''}${c.fecha_fin?'<br>Válido hasta: '+esc(c.fecha_fin):''}</div></article>`}function prepararListaMovilCupones(grid,nombre,limite=4){
+const moneyCompact = n => {
+  const num = +n || 0;
+  const tieneCentavos = Math.round((num - Math.floor(num)) * 100) !== 0;
+  return new Intl.NumberFormat('es-MX', {
+    style: 'currency',
+    currency: 'MXN',
+    minimumFractionDigits: tieneCentavos ? 2 : 0,
+    maximumFractionDigits: tieneCentavos ? 2 : 0
+  }).format(num);
+};
+
+function resolverMarcaCupon(c, bank = false) {
+  if (!bank) {
+    return { cls: 'brand-ml', short: 'ML', subtitle: 'Cupón oficial Mercado Libre' };
+  }
+  const raw = normalizarBusqueda(c.banco || '');
+  if (raw.includes('bbva')) return { cls: 'brand-bbva', short: 'BBVA', subtitle: 'Tarjetas BBVA' };
+  if (raw.includes('santander')) return { cls: 'brand-santander', short: 'SAN', subtitle: 'Tarjetas Santander' };
+  if (raw.includes('banamex') || raw.includes('citi')) return { cls: 'brand-banamex', short: 'BNX', subtitle: 'Tarjetas Banamex' };
+  if (raw.includes('banorte')) return { cls: 'brand-banorte', short: 'BNT', subtitle: 'Tarjetas Banorte' };
+  if (raw.includes('hsbc')) return { cls: 'brand-hsbc', short: 'HSBC', subtitle: 'Tarjetas HSBC' };
+  if (raw.includes('american express') || raw.includes('amex')) return { cls: 'brand-amex', short: 'AMEX', subtitle: 'Tarjetas American Express' };
+  if (raw.includes('didi')) return { cls: 'brand-didi', short: 'DiDi', subtitle: 'DiDi Card / DiDi Pay' };
+  if (raw.includes('afirme')) return { cls: 'brand-afirme', short: 'AFR', subtitle: 'Banca Afirme' };
+  if (raw.includes('mifel')) return { cls: 'brand-mifel', short: 'MIF', subtitle: 'Banca Mifel' };
+  if (raw.includes('scotia')) return { cls: 'brand-scotiabank', short: 'SCO', subtitle: 'Scotiabank' };
+  if (raw === 'nu' || raw.includes('nubank') || raw.startsWith('nu ')) return { cls: 'brand-nu', short: 'NU', subtitle: 'Tarjeta Nu' };
+  if (raw.includes('mercado pago')) return { cls: 'brand-mp', short: 'MP', subtitle: 'Tarjeta Mercado Pago' };
+  if (raw.includes('mercado credito')) return { cls: 'brand-mp', short: 'MC', subtitle: 'Línea Mercado Crédito' };
+  if (raw.includes('oxxo') || raw.includes('spin')) return { cls: 'brand-oxxo', short: 'OXXO', subtitle: 'Pago en efectivo / Spin' };
+  if (raw.includes('banregio') || raw.includes('hey')) return { cls: 'brand-banregio', short: 'BRG', subtitle: 'Banregio / Hey Banco' };
+  if (raw.includes('azteca')) return { cls: 'brand-azteca', short: 'AZT', subtitle: 'Banco Azteca' };
+  if (raw.includes('inbursa')) return { cls: 'brand-inbursa', short: 'INB', subtitle: 'Banco Inbursa' };
+  if (raw.includes('invex')) return { cls: 'brand-invex', short: 'INV', subtitle: 'Tarjetas Invex' };
+  if (raw.includes('falabella')) return { cls: 'brand-falabella', short: 'FAL', subtitle: 'Tarjeta Falabella' };
+  if (raw.includes('paypal')) return { cls: 'brand-paypal', short: 'PP', subtitle: 'Cuenta PayPal' };
+  const iniciales = String(c.banco || 'PROMO').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || 'VIP';
+  return { cls: 'brand-default', short: iniciales.slice(0, 4), subtitle: 'Promoción por método de pago' };
+}
+
+function infoVigenciaCupon(c) {
+  const f = fechaFinCupon(c);
+  if (!f) return { label: 'Tiempo limitado', urgent: false };
+  const ms = f - Date.now();
+  const corta = f.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }).replace('.', '');
+  if (ms <= 0) return { label: `Finaliza ${corta}`, urgent: true };
+  const horas = Math.floor(ms / 36e5);
+  if (horas < 24) return { label: `¡Últimas ${Math.max(1, horas)} h!`, urgent: true };
+  const dias = Math.ceil(ms / 864e5);
+  if (dias <= 4) return { label: `⏳ Quedan ${dias} d · ${corta}`, urgent: true };
+  return { label: `Hasta el ${corta}`, urgent: false };
+}
+
+function coupon(c, bank = false) {
+  const pct = +c.desc_pct || 0;
+  const fixed = +c.desc_fijo || 0;
+  const pctEntero = Math.round(pct * 100);
+  const discountBig = pct > 0 ? `${pctEntero}%` : moneyCompact(fixed);
+  const minimo = +c.compra_minima || 0;
+  const tope = +c.tope_maximo || 0;
+  const isTopCap = tope >= 800 || pctEntero >= 20;
+  const rawBank = String(c.banco || 'BANCO').trim();
+  const displayTitle = bank ? rawBank : (String(c.titulo || c.nombre || '').trim() || 'Mercado Libre');
+  const brandInfo = resolverMarcaCupon(c, bank);
+  const vigInfo = infoVigenciaCupon(c);
+  const isFav = bank && esFormaPagoPreferida(rawBank);
+  const reglaLimpia = String(c.regla || '').trim();
+
+  return `<article class="coupon cp-ticket ${brandInfo.cls} ${bank ? 'bank' : 'general'} ${isFav ? 'is-fav-bank' : ''} ${isTopCap ? 'is-top-saver' : ''}" ${bank ? `data-bank-name="${esc(rawBank)}"` : ''}>
+    <div class="cp-top">
+      <div class="cp-brand">
+        <span class="cp-emblem" aria-hidden="true">${esc(brandInfo.short)}</span>
+        <div class="cp-brand-copy">
+          <strong class="cp-brand-name" title="${esc(displayTitle)}">${esc(displayTitle)}</strong>
+          <small class="cp-brand-sub">${esc(brandInfo.subtitle)}</small>
+        </div>
+      </div>
+      ${bank
+        ? `<button type="button" class="cp-fav-btn ${isFav ? 'is-active' : ''}" data-toggle-bank-pref="${esc(rawBank)}" aria-pressed="${isFav}" title="Marcar como mi tarjeta para personalizar precios">
+             <span aria-hidden="true">${isFav ? '★' : '☆'}</span>
+             <b>${isFav ? 'Tu tarjeta' : 'Mi tarjeta'}</b>
+           </button>`
+        : `<span class="cp-general-pill">⚡ Activo</span>`
+      }
+    </div>
+
+    <div class="cp-hero">
+      <div class="cp-discount-main">
+        <strong class="cp-discount-val">${esc(discountBig)}</strong>
+        <span class="cp-discount-lbl">de descuento</span>
+      </div>
+      ${tope > 0
+        ? `<div class="cp-cap-badge ${isTopCap ? 'is-hot' : ''}">
+             <small>${isTopCap ? '🔥 Top ahorro' : 'Tope máx.'}</small>
+             <strong>Hasta ${moneyCompact(tope)}</strong>
+           </div>`
+        : ''
+      }
+    </div>
+
+    <div class="cp-specs">
+      <div class="cp-spec">
+        <small>Compra mínima</small>
+        <b>${minimo > 0 ? moneyCompact(minimo) : 'Sin mínimo'}</b>
+      </div>
+      <div class="cp-spec">
+        <small>Vigencia</small>
+        <b class="${vigInfo.urgent ? 'is-urgent' : ''}">${esc(vigInfo.label)}</b>
+      </div>
+    </div>
+
+    ${reglaLimpia ? `<p class="cp-rule" title="${esc(reglaLimpia)}">${esc(cortarTexto(reglaLimpia, 90))}</p>` : ''}
+
+    <div class="cp-perforation" aria-hidden="true">
+      <span class="cp-cut-line"></span>
+      <span class="cp-scissors">✂</span>
+    </div>
+
+    <div class="cp-stub">
+      <button type="button" class="cp-code-box copy" data-code="${esc(c.codigo)}" title="Toca para copiar el cupón ${esc(c.codigo)}" aria-label="Copiar cupón ${esc(c.codigo)}">
+        <span class="cp-code-meta">
+          <small>Código de cupón</small>
+          <code class="cp-code-text">${esc(c.codigo)}</code>
+        </span>
+        <span class="cp-copy-cta">
+          <span class="cp-copy-icon" aria-hidden="true">⧉</span>
+          <b class="cp-copy-label">Copiar</b>
+        </span>
+      </button>
+    </div>
+  </article>`;
+}
+
+let vistaBancariaActual = 'all';
+let ordenBancarioActual = 'benefit';
+
+function ordenarListaCuponesBancarios(lista) {
+  const prefs = obtenerFormasPagoPreferidas();
+  return [...(lista || [])].sort((a, b) => {
+    const aFav = esFormaPagoPreferida(a.banco, prefs) ? 0 : 1;
+    const bFav = esFormaPagoPreferida(b.banco, prefs) ? 0 : 1;
+    if (aFav !== bFav) return aFav - bFav;
+    if (ordenBancarioActual === 'min') {
+      return (+a.compra_minima || 0) - (+b.compra_minima || 0) || (+b.desc_pct || 0) - (+a.desc_pct || 0) || (+b.tope_maximo || 0) - (+a.tope_maximo || 0);
+    }
+    return (+b.desc_pct || 0) - (+a.desc_pct || 0) || (+b.tope_maximo || 0) - (+a.tope_maximo || 0) || (+a.compra_minima || 0) - (+b.compra_minima || 0);
+  });
+}
+
+function actualizarContadoresToolbarBancario() {
+  const toolbar = $('#bankToolbar');
+  if (!toolbar) return;
+  const total = Array.isArray(activeBankCoupons) ? activeBankCoupons.length : 0;
+  toolbar.hidden = total === 0;
+  const prefs = obtenerFormasPagoPreferidas();
+  const favCount = (activeBankCoupons || []).filter(x => esFormaPagoPreferida(x.banco, prefs)).length;
+  const allEl = $('#bankTabAllCount');
+  const favEl = $('#bankTabFavCount');
+  if (allEl) allEl.textContent = String(total);
+  if (favEl) favEl.textContent = String(favCount);
+
+  document.querySelectorAll('[data-bank-view]').forEach(btn => {
+    const act = btn.dataset.bankView === vistaBancariaActual;
+    btn.classList.toggle('is-active', act);
+    btn.setAttribute('aria-selected', String(act));
+  });
+  document.querySelectorAll('[data-bank-sort]').forEach(btn => {
+    btn.classList.toggle('is-active', btn.dataset.bankSort === ordenBancarioActual);
+  });
+}
+
+function renderCuponesBancarios() {
+  const sec = $('#bancarios');
+  const bankGrid = $('#bankGrid');
+  if (!sec || !bankGrid) return;
+
+  if (!Array.isArray(activeBankCoupons) || !activeBankCoupons.length) {
+    sec.hidden = true;
+    return;
+  }
+
+  sec.hidden = false;
+  actualizarContadoresToolbarBancario();
+
+  const ordenados = ordenarListaCuponesBancarios(activeBankCoupons);
+  const prefs = obtenerFormasPagoPreferidas();
+  const filtrados = vistaBancariaActual === 'favs'
+    ? ordenados.filter(x => esFormaPagoPreferida(x.banco, prefs))
+    : ordenados;
+
+  if (!filtrados.length && vistaBancariaActual === 'favs') {
+    bankGrid.classList.remove('mobile-coupon-list', 'is-expanded');
+    bankGrid.parentElement?.querySelector(':scope > .mobile-show-more')?.remove();
+    bankGrid.innerHTML = `<div class="cp-empty-favs">
+      <strong>☆ Aún no has seleccionado tus tarjetas</strong>
+      <p>Marca tus bancos con el botón <b>☆ Mi tarjeta</b> en cualquier cupón para guardarlos aquí y calcular automáticamente tu mejor precio en las ofertas.</p>
+      <button type="button" data-bank-view="all">Ver todas las promociones (${ordenados.length})</button>
+    </div>`;
+    return;
+  }
+
+  bankGrid.innerHTML = filtrados.map(x => coupon(x, true)).join('');
+  prepararListaMovilCupones(bankGrid, 'promociones bancarias', 4);
+}
+
+function renderCuponesGenerales() {
+  const sec = $('#cupones');
+  const couponGrid = $('#couponGrid');
+  if (!sec || !couponGrid) return;
+
+  if (!Array.isArray(activeCoupons) || !activeCoupons.length) {
+    sec.hidden = true;
+    return;
+  }
+
+  sec.hidden = false;
+  const pill = $('#generalCouponsPill');
+  if (pill) {
+    pill.textContent = `${activeCoupons.length} ${activeCoupons.length === 1 ? 'cupón activo' : 'cupones activos'}`;
+  }
+  const ordenados = [...activeCoupons].sort((a, b) => (+b.desc_pct || 0) - (+a.desc_pct || 0) || (+b.desc_fijo || 0) - (+a.desc_fijo || 0));
+  couponGrid.innerHTML = ordenados.map(x => coupon(x, false)).join('');
+  prepararListaMovilCupones(couponGrid, 'cupones generales', 4);
+}
+
+function prepararListaMovilCupones(grid,nombre,limite=4){
   if(!grid)return;
   grid.classList.remove('mobile-coupon-list','is-expanded');
-  grid.style.setProperty('--mobile-visible-coupons',String(limite));
   grid.parentElement?.querySelector(':scope > .mobile-show-more')?.remove();
   const total=grid.children.length;
   if(total<=limite)return;
@@ -325,6 +549,7 @@ function coupon(c,bank=false){let pct=+c.desc_pct||0,fixed=+c.desc_fijo||0,benef
   button.dataset.target=grid.id;
   button.dataset.label=nombre;
   button.dataset.total=String(total);
+  button.dataset.visible=String(limite);
   button.setAttribute('aria-expanded','false');
   button.innerHTML=`<span>Mostrar más</span><small>${total-limite} ${nombre} adicionales</small><b aria-hidden="true">⌄</b>`;
   grid.insertAdjacentElement('afterend',button);
@@ -337,7 +562,13 @@ function actualizarBotonMostrarMas(button,expanded){
   button.querySelector('span').textContent=expanded?'Mostrar menos':'Mostrar más';
   const visible=Number(button.dataset.visible)||4;button.querySelector('small').textContent=expanded?`Ocultar ${label}`:`${Math.max(0,total-visible)} ${label} adicionales`;
 }
-function actualizarMenuCupones(total){document.querySelectorAll('[data-coupon-link]').forEach(link=>{link.hidden=total===0})}function latestStoreHTML(o){const tienda=String(o.tienda_oficial||'').trim();if(!tienda)return `<div class="latest-store latest-store-generic"><span>Mercado Libre</span></div>`;return `<div class="latest-store"><span>${esc(tienda)}</span><img src="assets/icons/verificado.png" alt="Tienda oficial" title="Tienda oficial"></div>`}
+function actualizarMenuCupones(total){
+  const destino = (Array.isArray(activeCoupons) && activeCoupons.length > 0) ? '#cupones' : '#bancarios';
+  document.querySelectorAll('[data-coupon-link]').forEach(link => {
+    link.hidden = total === 0;
+    if (link.tagName === 'A') link.setAttribute('href', destino);
+  });
+}function latestStoreHTML(o){const tienda=String(o.tienda_oficial||'').trim();if(!tienda)return `<div class="latest-store latest-store-generic"><span>Mercado Libre</span></div>`;return `<div class="latest-store"><span>${esc(tienda)}</span><img src="assets/icons/verificado.png" alt="Tienda oficial" title="Tienda oficial"></div>`}
 function latestCouponPanelHTML(o){const best=cuponesPara(o)[0];if(!best)return'';const vigencia=textoVigencia(best),aviso=best.seleccionados?'Cumple la compra mínima. Confirma en Mercado Libre que el producto esté seleccionado.':'Precio estimado. Confirma que el cupón aplique antes de completar la compra.';return `<section class="latest-coupon-panel" aria-label="Mejor cupón para esta oferta"><div class="latest-coupon-label"><span aria-hidden="true">☆</span> Mejor cupón activo para esta oferta</div><div class="latest-coupon-content"><div class="latest-coupon-left"><div class="latest-coupon-code-line"><span aria-hidden="true">🎟️</span><strong>${esc(best.codigo)}</strong></div><button class="latest-copy-coupon copy-product-coupon" type="button" data-code="${esc(best.codigo)}">Copiar cupón</button>${vigencia?`<span class="latest-coupon-expiry">${esc(vigencia)}</span>`:''}</div><div class="latest-coupon-result"><small>Precio con cupón</small><strong>${money(best.precioFinal)}</strong><span>Ahorras ${money(best.descuento)}</span></div></div><p class="latest-coupon-note">${esc(aviso)}</p></section>`}
 function latestSellerCouponHTML(o){const texto=String(o.cupon_vendedor||'').trim();if(!texto)return'';return `<div class="latest-seller-coupon"><span aria-hidden="true">🎟️</span><span><strong>Cupón disponible en la publicación</strong><small>Revisa las condiciones directamente dentro de Mercado Libre.</small></span></div>`}
 function latestDirectPriceHTML(o){if(!(+o.p_act||0))return'';return `<div class="latest-direct-price"><span class="latest-direct-icon" aria-hidden="true">✓</span><span><strong>Precio directo, sin cupón general</strong><small>No necesitas ingresar un código para obtener el precio mostrado.</small></span></div>`}
@@ -697,11 +928,61 @@ setInterval(() => {
   cambiarOfertaPodio(latestActiveIdx + 1, false);
 }, 8500);
 /* =========================================================
-   MODAL DE PRODUCTO V3: FICHA EJECUTIVA INTERACTIVA
+   MODAL DE PRODUCTO V5: FICHA LUMINOSA Y EQUILIBRADA
+   (CERO MANCHAS NEGRAS, CARRITO NÍTIDO Y SIMULADOR VIVO)
    ========================================================= */
 function obtenerClaseBarraAhorro(pct) {
   const limpio = Math.max(5, Math.min(95, Math.round((+pct || 0) / 5) * 5));
   return `pdm-fill-${limpio}`;
+}
+
+function formatearEtiquetaDepartamento(o) {
+  const raw = String(o.categoria_ia || o.categoria || '').trim();
+  const norm = normalizarBusqueda(raw);
+  if (!norm || CATEGORIAS_GENERICAS.has(norm)) return 'Oferta verificada';
+
+  const mapaExacto = {
+    'bebes y ninos': 'Bebés y Niños',
+    'ninos y bebes': 'Bebés y Niños',
+    'hogar y muebles': 'Hogar y Muebles',
+    'salud y belleza': 'Salud y Belleza',
+    'cuidado personal': 'Cuidado Personal',
+    'electrodomesticos': 'Electrodomésticos',
+    'linea blanca': 'Línea Blanca',
+    'herramientas y construccion': 'Herramientas',
+    'deportes y fitness': 'Deportes y Fitness',
+    'accesorios para vehiculos': 'Automotriz',
+    'celulares y telefonia': 'Celulares',
+    'computacion': 'Computación',
+    'electronica audio y video': 'Electrónica',
+    'ropa bolsas y calzado': 'Moda y Calzado',
+    'alimentos y bebidas': 'Supermercado',
+    'juegos y juguetes': 'Juguetes'
+  };
+  if (mapaExacto[norm]) return mapaExacto[norm];
+
+  const claveMayus = raw.toUpperCase().replace(/\s+/g, '_');
+  if (DEPARTAMENTOS_CATALOGO[claveMayus]) return DEPARTAMENTOS_CATALOGO[claveMayus].label;
+
+  for (const cfg of Object.values(DEPARTAMENTOS_CATALOGO)) {
+    if (cfg.catAliases.some(alias => contieneTerminoExacto(norm, normalizarBusqueda(alias)))) {
+      return cfg.label;
+    }
+  }
+
+  const limpio = raw.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-MX');
+  const minusculas = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'en', 'para', 'con']);
+  return cortarTexto(
+    limpio.split(' ').map((pal, idx) => {
+      if (pal === 'ninos') pal = 'niños';
+      if (pal === 'bebes') pal = 'bebés';
+      if (pal === 'tecnologia') pal = 'tecnología';
+      if (pal === 'electronica') pal = 'electrónica';
+      if (idx > 0 && minusculas.has(pal)) return pal;
+      return pal.charAt(0).toLocaleUpperCase('es-MX') + pal.slice(1);
+    }).join(' '),
+    26
+  );
 }
 
 function obtenerListaNavegableModal() {
@@ -746,10 +1027,10 @@ function pdmBenefitCards(o) {
   if (o.msi) {
     items.push({ icon: '💳', label: 'Pagos', value: o.msi_detalle || 'Meses sin intereses', tone: 'indigo' });
   } else if (o.financiamiento_valido && +o.meses_financiamiento > 0 && +o.mensualidad > 0) {
-    items.push({ icon: '💳', label: 'Financiamiento', value: `${o.meses_financiamiento} pagos de ${money(o.mensualidad)}`, tone: 'indigo' });
+    items.push({ icon: '💳', label: 'Financiamiento', value: `${o.meses_financiamiento} pagos de ${moneyCompact(o.mensualidad)}`, tone: 'indigo' });
   }
   if (o.cashback_disponible && +o.cashback_monto > 0) {
-    items.push({ icon: '🪙', label: 'Cashback', value: `${money(o.cashback_monto)}${o.cashback_requiere_meli_plus ? ' con Meli+' : ''}`, tone: 'amber' });
+    items.push({ icon: '🪙', label: 'Cashback', value: `${moneyCompact(o.cashback_monto)}${o.cashback_requiere_meli_plus ? ' con Meli+' : ''}`, tone: 'amber' });
   }
 
   const tallas = tallasProducto(o);
@@ -777,7 +1058,7 @@ function pdmVolumeDealsHTML(o) {
   return `<div class="pdm-volume-strip">
     <span class="pdm-volume-tag">📦 AHORRO POR CANTIDAD</span>
     <div class="pdm-volume-items">
-      ${validas.map(v => `<span>Llevando <b>${+v.cantidad}+ uds.</b> pagas <b>${money(v.precio_unitario)} c/u</b>${+v.descuento > 0 ? ` (-${+v.descuento}%)` : ''}</span>`).join('')}
+      ${validas.map(v => `<span>Llevando <b>${+v.cantidad}+ uds.</b> pagas <b>${moneyCompact(v.precio_unitario)} c/u</b>${+v.descuento > 0 ? ` (-${+v.descuento}%)` : ''}</span>`).join('')}
     </div>
   </div>`;
 }
@@ -791,10 +1072,10 @@ function cleanSellerCouponInfo(o) {
 
   if (o.cupon_disponible && (pct > 0 || fijo > 0)) {
     const units = min > p && p > 0 ? Math.ceil(min / p) : 1;
-    const value = pct ? `${pct}% OFF EXTRA` : `${money(fijo)} OFF EXTRA`;
+    const value = pct ? `${pct}% OFF EXTRA` : `${moneyCompact(fijo)} OFF EXTRA`;
     return `<section class="pdm-seller-banner" aria-label="Cupón del vendedor en Mercado Libre">
       <div class="pdm-seller-badge"><span>🎟️ CUPÓN EN PUBLICACIÓN</span><strong>${value}</strong></div>
-      <p>${min ? `Compra mínima ${money(min)}${units > 1 ? ` · requiere ${units} unidades al precio actual` : ''}. ` : ''}Activa la casilla del cupón directamente dentro de Mercado Libre antes de pagar.</p>
+      <p>${min ? `Compra mínima ${moneyCompact(min)}${units > 1 ? ` · requiere ${units} unidades al precio actual` : ''}. ` : ''}Activa la casilla del cupón directamente dentro de Mercado Libre antes de pagar.</p>
     </section>`;
   }
   if (rawTexto) {
@@ -873,7 +1154,7 @@ function detalleCuponHTML(o) {
       <span class="pdm-pay-radio" aria-hidden="true"></span>
     </div>
     <div class="pdm-pay-title">Cualquier forma de pago</div>
-    <div class="pdm-pay-price">${money(p)}</div>
+    <div class="pdm-pay-price">${moneyCompact(p)}</div>
     <div class="pdm-pay-meta"><span>Precio directo publicado en tienda</span></div>
   </article>`;
 
@@ -883,20 +1164,20 @@ function detalleCuponHTML(o) {
     data-kicker="🎟️ PRECIO CON CUPÓN DIARIO"
     data-codes="${esc(diario.codigo)}"
     data-primary-code="${esc(diario.codigo)}"
-    data-note="${esc(vig || `Compra mínima ${money(+diario.compra_minima || 0)}`)}">
+    data-note="${esc(vig || `Compra mínima ${moneyCompact(+diario.compra_minima || 0)}`)}">
     <div class="pdm-pay-top">
       <span class="pdm-pay-tag">CUPÓN GENERAL</span>
       <span class="pdm-pay-radio" aria-hidden="true"></span>
     </div>
     <div class="pdm-pay-title">Cupón Mercado Libre</div>
-    <div class="pdm-pay-price">${money(diario.precioFinal)}</div>
+    <div class="pdm-pay-price">${moneyCompact(diario.precioFinal)}</div>
     <div class="pdm-pay-code">
       <code>${esc(diario.codigo)}</code>
       <button class="copy-product-coupon" type="button" data-code="${esc(diario.codigo)}">Copiar</button>
     </div>
     <div class="pdm-pay-meta">
-      <span>Mín. ${money(+diario.compra_minima || 0)}</span>
-      <span>Tope ${money(+diario.tope_maximo || 0)}</span>
+      <span>Mín. ${moneyCompact(+diario.compra_minima || 0)}</span>
+      <span>Tope ${moneyCompact(+diario.tope_maximo || 0)}</span>
     </div>
   </article>` : '';
 
@@ -914,20 +1195,20 @@ function detalleCuponHTML(o) {
       data-kicker="${esc(`💳 CON ${String(x.banco || '').toUpperCase()}${diario ? ' + CUPÓN DIARIO' : ''}`)}"
       data-codes="${esc(codesStr)}"
       data-primary-code="${esc(x.codigo)}"
-      data-note="${esc(`Mínimo ${money(+x.compra_minima || 0)} · Tope ${money(+x.tope_maximo || 0)}`)}">
+      data-note="${esc(`Mínimo ${moneyCompact(+x.compra_minima || 0)} · Tope ${moneyCompact(+x.tope_maximo || 0)}`)}">
       <div class="pdm-pay-top">
         <span class="pdm-pay-tag">${badgeTxt}</span>
         <span class="pdm-pay-radio" aria-hidden="true"></span>
       </div>
       <div class="pdm-pay-title">${esc(x.banco)}</div>
-      <div class="pdm-pay-price">${money(x.precioFinal)}</div>
+      <div class="pdm-pay-price">${moneyCompact(x.precioFinal)}</div>
       <div class="pdm-pay-code">
         <code>${esc(x.codigo)}</code>
         <button class="copy-product-coupon" type="button" data-code="${esc(x.codigo)}">Copiar</button>
       </div>
       <div class="pdm-pay-meta">
-        <span>Mín. ${money(+x.compra_minima || 0)}</span>
-        <span>Tope ${money(+x.tope_maximo || 0)}</span>
+        <span>Mín. ${moneyCompact(+x.compra_minima || 0)}</span>
+        <span>Tope ${moneyCompact(+x.tope_maximo || 0)}</span>
       </div>
     </article>`;
   }).join('');
@@ -938,7 +1219,7 @@ function detalleCuponHTML(o) {
     <div class="pdm-sim-header">
       <div>
         <span class="pdm-sim-eyebrow">SIMULADOR INTERACTIVO DE AHORRO</span>
-        <h3> Toca una opción para simular tu precio final</h3>
+        <h3>Toca una opción para simular tu precio final</h3>
         <p>Compara el precio directo frente a cupones generales y bancarios según tu método de pago.</p>
       </div>
       <span class="pdm-sim-count">${totalCards} escenarios</span>
@@ -960,6 +1241,7 @@ function productDetailHTML(o) {
   const combo = mejorCombinacionPara(o);
   const diario = combo.diario;
   const mejorBanco = combo.mejorBanco;
+  const tieneComboInicial = Boolean(diario || mejorBanco);
   const finalInicial = mejorBanco ? mejorBanco.precioFinal : (diario ? diario.precioFinal : p);
   const saveInicial = Math.max(0, old - finalInicial);
   const pctInicial = old > finalInicial
@@ -982,19 +1264,17 @@ function productDetailHTML(o) {
   const primaryCodeInicial = diario ? diario.codigo : (mejorBanco ? mejorBanco.codigo : '');
   const noteInicial = mejorBanco
     ? `Aplicando ${codesInicial} al pagar con ${mejorBanco.banco}`
-    : (diario ? (textoVigencia(diario) || `Compra mínima ${money(+diario.compra_minima || 0)}`) : '');
+    : (diario ? (textoVigencia(diario) || `Compra mínima ${moneyCompact(+diario.compra_minima || 0)}`) : '');
 
   const store = o.tienda_oficial || o.nombre_tienda || o.vendido_por || 'Mercado Libre';
   const verified = Boolean(o.tienda_oficial) || o.tienda_oficial_verificada === true;
   const full = Boolean(o.es_full || o.beneficio_full || /\bfull\b/i.test(String(o.envio || '')));
   const gratis = Boolean(o.envio_gratis || o.envio_gratis_directo || /gratis/i.test(String(o.envio || '')) || /gratis/i.test(String(o.envio_texto || '')));
 
-  const deptoRaw = String(o.categoria_ia || o.categoria || '').trim().toUpperCase();
-  const deptoObj = DEPARTAMENTOS_CATALOGO[deptoRaw];
-  const deptoLabel = deptoObj ? deptoObj.label : (deptoRaw && !CATEGORIAS_GENERICAS.has(normalizarBusqueda(deptoRaw)) ? deptoRaw : 'Radar ML');
-
+  const deptoLabel = formatearEtiquetaDepartamento(o);
   const topBadge = o.etiqueta_badge || o.tag_top || (o.ranking_categoria && o.categoria_ranking ? `#${o.ranking_categoria} en ${cortarTexto(o.categoria_ranking, 26)}` : '');
   const copy = fullHook(o);
+  const hookLimpio = copy.frase ? formatearMicroHook(copy.frase) : '';
   const perks = pdmBenefitCards(o);
   const specs = descriptionFacts(o);
   const simulatorHTML = detalleCuponHTML(o);
@@ -1014,7 +1294,7 @@ function productDetailHTML(o) {
   const resenasNum = +o.cantidad_resenas || 0;
   const vendidosTxt = String(o.cantidad_vendidos_texto || '').trim();
 
-  return `<div class="product-detail pdm-v3" data-product-id="${esc(idProducto)}" data-modal-product-id="${esc(idProducto)}" data-orig-price="${old}" data-base-pct="${+o.pct_descuento || 0}">
+  return `<div class="product-detail pdm-v3 pdm-v5" data-product-id="${esc(idProducto)}" data-modal-product-id="${esc(idProducto)}" data-orig-price="${old}" data-base-pct="${+o.pct_descuento || 0}">
     <header class="pdm-topbar">
       <div class="pdm-topbar-badges">
         <span class="pdm-pill pdm-pill-dept">${esc(deptoLabel)}</span>
@@ -1031,7 +1311,7 @@ function productDetailHTML(o) {
         <aside class="pdm-left-col">
           <div class="pdm-stage">
             <img src="${esc(o.img_url)}" alt="${esc(o.titulo || 'Producto en oferta')}">
-            ${pctInicial > 0 ? `<span class="pdm-stage-discount">-${pctInicial}%</span>` : '<span class="pdm-stage-discount is-tag">OFERTA</span>'}
+            <span id="pdmStageDiscount" class="pdm-stage-discount ${pctInicial > 0 ? '' : 'is-tag'}">${pctInicial > 0 ? `-${pctInicial}%` : 'OFERTA'}</span>
             ${(full || gratis) ? `<span class="pdm-stage-ship">${full && gratis ? '⚡ Envío gratis FULL' : (full ? '⚡ Logística FULL' : '🚚 Envío gratis')}</span>` : ''}
           </div>
 
@@ -1056,37 +1336,35 @@ function productDetailHTML(o) {
             ` : ''}
           </div>
 
-          ${old > finalInicial ? `
-            <div class="pdm-meter-card" aria-label="Comparativa de ahorro">
-              <div class="pdm-meter-top">
-                <span>Precio regular: <s>${money(old)}</s></span>
-                <b>-${pctInicial}% de descuento</b>
-              </div>
-              <div class="pdm-meter-track" aria-hidden="true">
-                <span class="pdm-meter-fill ${fillClass}"></span>
-              </div>
-              <div class="pdm-meter-foot">
-                <span>Pagas <b>${money(finalInicial)}</b></span>
-                <span class="pdm-meter-saved">Ahorras ${money(saveInicial)}</span>
-              </div>
+          <div id="pdmMeterCard" class="pdm-meter-card" aria-label="Comparativa de ahorro" ${old > finalInicial ? '' : 'hidden'}>
+            <div class="pdm-meter-top">
+              <span>Precio regular: <s id="pdmMeterOld">${moneyCompact(old)}</s></span>
+              <b id="pdmMeterPct">-${pctInicial}% de descuento</b>
             </div>
-          ` : ''}
+            <div class="pdm-meter-track" aria-hidden="true">
+              <span id="pdmMeterFill" class="pdm-meter-fill ${fillClass}"></span>
+            </div>
+            <div class="pdm-meter-foot">
+              <span>Pagas <b id="pdmMeterFinal">${moneyCompact(finalInicial)}</b></span>
+              <span id="pdmMeterSaved" class="pdm-meter-saved">Ahorras ${moneyCompact(saveInicial)}</span>
+            </div>
+          </div>
         </aside>
 
         <div class="pdm-right-col">
-          ${copy.frase ? `<div class="pdm-hook-pill"><span>✦</span> ${esc(copy.frase)}</div>` : ''}
+          ${hookLimpio ? `<div class="pdm-hook-pill">${esc(hookLimpio)}</div>` : ''}
           <h2 class="pdm-title" id="productModalTitle">${esc(o.titulo || 'Detalle del producto')}</h2>
           ${copy.detalle ? `<p class="pdm-lead-copy">${esc(copy.detalle)}</p>` : ''}
 
-          <section class="pdm-buybox" aria-label="Resumen de compra">
+          <section id="pdmBuyBox" class="pdm-buybox ${tieneComboInicial ? 'is-combo' : 'is-direct'}" aria-label="Resumen de compra">
             <div class="pdm-buybox-head">
               <span class="pdm-buybox-kicker" id="pdmActiveKicker">${esc(kickerInicial)}</span>
-              <span class="pdm-buybox-save" id="pdmActiveSave" ${saveInicial > 0 ? '' : 'hidden'}>Ahorras ${money(saveInicial)}${pctInicial > 0 ? ` · ${pctInicial}%` : ''}</span>
+              <span class="pdm-buybox-save" id="pdmActiveSave" ${saveInicial >= 1 ? '' : 'hidden'}>Ahorras ${moneyCompact(Math.round(saveInicial))}${pctInicial > 0 ? ` · ${pctInicial}%` : ''}</span>
             </div>
 
             <div class="pdm-buybox-price-row">
-              <strong class="pdm-buybox-price" id="pdmActivePrice">${money(finalInicial)}</strong>
-              <span class="pdm-buybox-old" id="pdmActiveOld" ${old > finalInicial ? '' : 'hidden'}>Antes <s>${money(old)}</s></span>
+              <strong class="pdm-buybox-price" id="pdmActivePrice">${precioConCentavosHTML(finalInicial)}</strong>
+              <span class="pdm-buybox-old" id="pdmActiveOld" ${old > finalInicial ? '' : 'hidden'}>Antes <s>${moneyCompact(old)}</s></span>
             </div>
 
             <div id="pdmActiveCodeWrap" class="pdm-code-wrap">
@@ -1097,12 +1375,12 @@ function productDetailHTML(o) {
 
             <div class="pdm-cta-row">
               <a class="pdm-primary-cta product-detail-action market-action" href="${esc(destinoOferta(o))}" target="_blank" rel="nofollow noopener" data-offer-link data-product-id="${esc(idProducto)}">
-                <span class="pdm-cta-cart" aria-hidden="true"><img src="assets/icons/carro-de-la-compra.png" alt=""></span>
+                <i class="pdm-cta-cart" aria-hidden="true"><img src="assets/icons/carro-de-la-compra.png" alt=""></i>
                 <span class="pdm-cta-text">
                   <strong>Ir a la oferta</strong>
                   <small>Comprar seguro en Mercado Libre</small>
                 </span>
-                <span class="pdm-cta-arrow" aria-hidden="true">›</span>
+                <i class="pdm-cta-arrow" aria-hidden="true">›</i>
               </a>
               <button type="button" class="pdm-share-cta product-secondary-action share-product" data-product-id="${esc(idProducto)}" aria-label="Compartir esta oferta">
                 <img src="assets/icons/share.png" alt="" aria-hidden="true">
@@ -1220,23 +1498,36 @@ function aplicarOpcionSimuladorModal(cardEl) {
   const basePct = +root.dataset.basePct || 0;
   const save = Math.max(0, origPrice - finalPrice);
   const pct = origPrice > finalPrice ? Math.min(99, Math.round((save / origPrice) * 100)) : basePct;
+  const primaryCode = cardEl.dataset.primaryCode || '';
+  const esCombo = Boolean(primaryCode);
 
+  const buyBox = root.querySelector('#pdmBuyBox');
   const kickerEl = root.querySelector('#pdmActiveKicker');
   const priceEl = root.querySelector('#pdmActivePrice');
   const saveEl = root.querySelector('#pdmActiveSave');
   const oldEl = root.querySelector('#pdmActiveOld');
   const codeWrap = root.querySelector('#pdmActiveCodeWrap');
+  const stageDisc = root.querySelector('#pdmStageDiscount');
+  const meterCard = root.querySelector('#pdmMeterCard');
+  const meterPct = root.querySelector('#pdmMeterPct');
+  const meterFinal = root.querySelector('#pdmMeterFinal');
+  const meterSaved = root.querySelector('#pdmMeterSaved');
+  const meterFill = root.querySelector('#pdmMeterFill');
 
+  if (buyBox) {
+    buyBox.classList.toggle('is-combo', esCombo);
+    buyBox.classList.toggle('is-direct', !esCombo);
+  }
   if (kickerEl) kickerEl.textContent = cardEl.dataset.kicker || '🔥 PRECIO SELECCIONADO';
   if (priceEl) {
-    priceEl.textContent = money(finalPrice);
+    priceEl.innerHTML = precioConCentavosHTML(finalPrice);
     priceEl.classList.remove('pdm-price-flash');
     void priceEl.offsetWidth;
     priceEl.classList.add('pdm-price-flash');
   }
   if (saveEl) {
-    if (save > 0) {
-      saveEl.textContent = `Ahorras ${money(save)}${pct > 0 ? ` · ${pct}%` : ''}`;
+    if (save >= 1) {
+      saveEl.textContent = `Ahorras ${moneyCompact(Math.round(save))}${pct > 0 ? ` · ${pct}%` : ''}`;
       saveEl.hidden = false;
     } else {
       saveEl.hidden = true;
@@ -1246,9 +1537,27 @@ function aplicarOpcionSimuladorModal(cardEl) {
   if (codeWrap) {
     codeWrap.innerHTML = pdmCodeTicketInnerHTML(
       cardEl.dataset.codes || '',
-      cardEl.dataset.primaryCode || '',
+      primaryCode,
       cardEl.dataset.note || ''
     );
+  }
+  if (stageDisc) {
+    stageDisc.textContent = pct > 0 ? `-${pct}%` : 'OFERTA';
+    stageDisc.classList.toggle('is-tag', !(pct > 0));
+  }
+  if (meterCard) {
+    if (origPrice > finalPrice) {
+      meterCard.hidden = false;
+      if (meterPct) meterPct.textContent = `-${pct}% de descuento`;
+      if (meterFinal) meterFinal.textContent = moneyCompact(finalPrice);
+      if (meterSaved) meterSaved.textContent = `Ahorras ${moneyCompact(Math.round(save))}`;
+      if (meterFill) {
+        const ratioPago = origPrice > 0 ? Math.round(((origPrice - save) / origPrice) * 100) : 100;
+        meterFill.className = `pdm-meter-fill ${obtenerClaseBarraAhorro(Math.max(15, 100 - ratioPago))}`;
+      }
+    } else {
+      meterCard.hidden = true;
+    }
   }
 }
 
@@ -1345,7 +1654,7 @@ function paginasVisibles(actual,total){if(total<=7)return Array.from({length:tot
   },
   BEBES: {
     label: 'Bebés',
-    catAliases: ['bebes', 'bebe', 'infantil', 'maternidad', 'juguetes', 'ninos', 'lactancia'],
+    catAliases: ['bebes', 'bebe', 'bebes y ninos', 'ninos y bebes', 'juguetes y bebes', 'infantil', 'maternidad', 'juguetes', 'ninos', 'lactancia', 'montables'],
     fallbackTerms: ['bebe', 'bebes', 'panales', 'carriola', 'cuna', 'biberon', 'juguete', 'infantil']
   },
   AUTOMOTRIZ: {
@@ -1486,16 +1795,10 @@ function render(){
   grid.innerHTML=visibles.length?visibles.map(card).join(''):'<div class="empty">No encontramos coincidencias en este departamento.</div>';
   dibujarPaginacion(d.length);
 }
-function actualizarBarraEstado(){const totalOfertas=Array.isArray(offers)?offers.length:0;const generales=Number($('#couponCount')?.textContent)||0;const bancarios=Number($('#bankCount')?.textContent)||0;const fechas=offers.map(o=>new Date(o.fecha_captura)).filter(d=>!Number.isNaN(d.getTime())).sort((a,b)=>b-a);const reciente=fechas[0];const ofertasEl=$('#statusOffers'),cuponesEl=$('#statusCoupons'),actualizadoEl=$('#statusUpdated');if(ofertasEl)ofertasEl.textContent=totalOfertas.toLocaleString('es-MX');if(cuponesEl)cuponesEl.textContent=(generales+bancarios).toLocaleString('es-MX');if(actualizadoEl)actualizadoEl.textContent=reciente?age(reciente).replace(/^Hace/,'hace').replace(/^Hoy$/,'hoy'):'recientemente'}async function init(){try{let[a,c,b]=await Promise.all([cargarTodasLasOfertas(),api('cupones','select=*&estado=eq.ACTIVO&order=ultima_auditoria.desc'),api('cupones_bancarios','select=*&activo=eq.true&order=fecha_fin.asc')]);offers=a.map(norm);activeCoupons=c;const couponGrid=$('#couponGrid'),bankGrid=$('#bankGrid');[couponGrid,bankGrid].forEach(g=>{g?.classList.remove('coupon-skeleton-grid');g?.setAttribute('aria-busy','false');g?.removeAttribute('aria-label')});if(c.length){
-  couponGrid.innerHTML=c.map(x=>coupon(x)).join('');
-  prepararListaMovilCupones(couponGrid,'cupones generales',4);
-}else{$('#cupones').hidden=true}
+function actualizarBarraEstado(){const totalOfertas=Array.isArray(offers)?offers.length:0;const generales=Array.isArray(activeCoupons)?activeCoupons.length:0;const bancarios=Array.isArray(activeBankCoupons)?activeBankCoupons.length:0;const fechas=offers.map(o=>new Date(o.fecha_captura)).filter(d=>!Number.isNaN(d.getTime())).sort((a,b)=>b-a);const reciente=fechas[0];const ofertasEl=$('#statusOffers'),cuponesEl=$('#statusCoupons'),actualizadoEl=$('#statusUpdated');if(ofertasEl)ofertasEl.textContent=totalOfertas.toLocaleString('es-MX');if(cuponesEl)cuponesEl.textContent=(generales+bancarios).toLocaleString('es-MX');if(actualizadoEl)actualizadoEl.textContent=reciente?age(reciente).replace(/^Hace/,'hace').replace(/^Hoy$/,'hoy'):'recientemente'}async function init(){try{let[a,c,b]=await Promise.all([cargarTodasLasOfertas(),api('cupones','select=*&estado=eq.ACTIVO&order=ultima_auditoria.desc'),api('cupones_bancarios','select=*&activo=eq.true&order=fecha_fin.asc')]);offers=a.map(norm);activeCoupons=c;const couponGrid=$('#couponGrid'),bankGrid=$('#bankGrid');[couponGrid,bankGrid].forEach(g=>{g?.classList.remove('coupon-skeleton-grid');g?.setAttribute('aria-busy','false');g?.removeAttribute('aria-label')});renderCuponesGenerales();
 let banks=b.map(x=>({...x,desc_pct:(+x.descuento_porcentaje||0)/100,desc_fijo:0}));
 activeBankCoupons=banks;
-if(banks.length){
-  bankGrid.innerHTML=banks.map(x=>coupon(x,true)).join('');
-  prepararListaMovilCupones(bankGrid,'promociones por forma de pago',4);
-}else{$('#bancarios').hidden=true}$('#couponCount').textContent=c.length;$('#bankCount').textContent=b.length;actualizarMenuCupones(c.length+b.length)}catch(e){console.error(e);offers=DEMO.map(norm);activeCoupons=[];activeBankCoupons=[];$('#cupones').hidden=true;$('#bancarios').hidden=true;$('#couponCount').textContent='0';$('#bankCount').textContent='0';actualizarMenuCupones(0)}renderLatest();renderEnding();render();actualizarBarraEstado()}document.addEventListener('click',e=>{let b=e.target.closest('.copy');if(!b)return;navigator.clipboard?.writeText(b.dataset.code);let t=$('#toast');t.textContent='Cupón '+b.dataset.code+' copiado';t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1600)});['search','sort','dateScope'].forEach(id=>$('#'+id)?.addEventListener(id==='search'?'input':'change',()=>{paginaActual=1;render()}));document.addEventListener('click',e=>{const boton=e.target.closest('.page-btn[data-page]');if(!boton||boton.disabled)return;paginaActual=Number(boton.dataset.page)||1;render();document.querySelector('#ofertas').scrollIntoView({behavior:'smooth',block:'start'})});const menuToggle=$('#menuToggle'),mobileMenu=$('#mobileMenu');menuToggle?.addEventListener('click',()=>{const open=mobileMenu.classList.toggle('open');menuToggle.setAttribute('aria-expanded',String(open));menuToggle.textContent=open?'×':'☰'});mobileMenu?.addEventListener('click',e=>{if(!e.target.closest('a'))return;mobileMenu.classList.remove('open');menuToggle.setAttribute('aria-expanded','false');menuToggle.textContent='☰'});const alertsModal=$('#alertsModal');function openAlerts(){alertsModal.hidden=false;document.body.classList.add('modal-open');setTimeout(()=>alertsModal.querySelector('.modal-close')?.focus(),0)}function closeAlerts(){alertsModal.hidden=true;document.body.classList.remove('modal-open')}document.querySelectorAll('[data-open-alerts]').forEach(b=>b.addEventListener('click',openAlerts));document.querySelectorAll('[data-close-alerts]').forEach(b=>b.addEventListener('click',closeAlerts));document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!productModal.hidden)closeProductModal();else if(!alertsModal.hidden)closeAlerts()}});document.querySelectorAll('[data-close-product]').forEach(el=>el.addEventListener('click',closeProductModal));document.addEventListener('click',e=>{const card=e.target.closest('.card[data-product-id]');if(!card||e.target.closest('a,button,input,select,textarea'))return;openProductModal(card.dataset.productId)});function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}async function copiarTexto(texto,mensaje){try{await navigator.clipboard.writeText(texto);toast(mensaje)}catch{const a=document.createElement('textarea');a.value=texto;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();toast(mensaje)}}function mensajeCompartir(o){const best=cuponesPara(o)[0];return `🔥 ${o.titulo}\n\nPrecio: ${money(+o.p_act||0)}${best?`\nCon cupón ${best.codigo}: ${money(best.precioFinal)}\nAhorras ${money(best.descuento)}`:''}\n\nVer producto:\n${destinoOferta(o)}`}async function compartirProducto(id){const o=offers.find(x=>String(x.id_mlm||x.id)===String(id));if(!o)return;const text=mensajeCompartir(o);try{if(navigator.share){await navigator.share({title:o.titulo,text,url:destinoOferta(o)})}else await copiarTexto(text,'Oferta copiada para compartir')}catch(e){if(e.name!=='AbortError')await copiarTexto(text,'Oferta copiada para compartir')}}document.addEventListener('click',e=>{
+renderCuponesBancarios();$('#couponCount').textContent=c.length;$('#bankCount').textContent=b.length;actualizarMenuCupones(c.length+b.length)}catch(e){console.error(e);offers=DEMO.map(norm);activeCoupons=[];activeBankCoupons=[];$('#cupones').hidden=true;$('#bancarios').hidden=true;$('#couponCount').textContent='0';$('#bankCount').textContent='0';actualizarMenuCupones(0)}renderLatest();renderEnding();render();actualizarBarraEstado();actualizarHeroInteractivo()}document.addEventListener('click',e=>{const b=e.target.closest('.copy');if(!b)return;copiarTexto(b.dataset.code,'Cupón '+b.dataset.code+' copiado');if(b.classList.contains('cp-code-box')){const lbl=b.querySelector('.cp-copy-label'),ico=b.querySelector('.cp-copy-icon');b.classList.add('is-copied');if(lbl)lbl.textContent='¡Copiado!';if(ico)ico.textContent='✓';clearTimeout(b._cpTimer);b._cpTimer=setTimeout(()=>{b.classList.remove('is-copied');if(lbl)lbl.textContent='Copiar';if(ico)ico.textContent='⧉'},1900)}});['search','sort','dateScope'].forEach(id=>$('#'+id)?.addEventListener(id==='search'?'input':'change',()=>{paginaActual=1;render()}));document.addEventListener('click',e=>{const boton=e.target.closest('.page-btn[data-page]');if(!boton||boton.disabled)return;paginaActual=Number(boton.dataset.page)||1;render();document.querySelector('#ofertas').scrollIntoView({behavior:'smooth',block:'start'})});const menuToggle=$('#menuToggle'),mobileMenu=$('#mobileMenu');menuToggle?.addEventListener('click',()=>{const open=mobileMenu.classList.toggle('open');menuToggle.setAttribute('aria-expanded',String(open));menuToggle.textContent=open?'×':'☰'});mobileMenu?.addEventListener('click',e=>{if(!e.target.closest('a,button'))return;mobileMenu.classList.remove('open');menuToggle.setAttribute('aria-expanded','false');menuToggle.textContent='☰'});const alertsModal=$('#alertsModal');function openAlerts(){alertsModal.hidden=false;document.body.classList.add('modal-open');setTimeout(()=>alertsModal.querySelector('.modal-close')?.focus(),0)}function closeAlerts(){alertsModal.hidden=true;document.body.classList.remove('modal-open')}document.querySelectorAll('[data-open-alerts]').forEach(b=>b.addEventListener('click',openAlerts));document.querySelectorAll('[data-close-alerts]').forEach(b=>b.addEventListener('click',closeAlerts));document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!productModal.hidden)closeProductModal();else if(!alertsModal.hidden)closeAlerts()}});document.querySelectorAll('[data-close-product]').forEach(el=>el.addEventListener('click',closeProductModal));document.addEventListener('click',e=>{const card=e.target.closest('.card[data-product-id]');if(!card||e.target.closest('a,button,input,select,textarea'))return;openProductModal(card.dataset.productId)});function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}async function copiarTexto(texto,mensaje){try{await navigator.clipboard.writeText(texto);toast(mensaje)}catch{const a=document.createElement('textarea');a.value=texto;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();toast(mensaje)}}function mensajeCompartir(o){const best=cuponesPara(o)[0];return `🔥 ${o.titulo}\n\nPrecio: ${money(+o.p_act||0)}${best?`\nCon cupón ${best.codigo}: ${money(best.precioFinal)}\nAhorras ${money(best.descuento)}`:''}\n\nVer producto:\n${destinoOferta(o)}`}async function compartirProducto(id){const o=offers.find(x=>String(x.id_mlm||x.id)===String(id));if(!o)return;const text=mensajeCompartir(o);try{if(navigator.share){await navigator.share({title:o.titulo,text,url:destinoOferta(o)})}else await copiarTexto(text,'Oferta copiada para compartir')}catch(e){if(e.name!=='AbortError')await copiarTexto(text,'Oferta copiada para compartir')}}document.addEventListener('click',e=>{
   const more=e.target.closest('.mobile-show-more');
   if(more){
     const target=document.getElementById(more.dataset.target);
@@ -1509,7 +1812,7 @@ if(banks.length){
   const edit=e.target.closest('[data-edit-payments]');
   if(edit){const form=edit.closest('.payment-preference-box')?.querySelector('.payment-pref-form');if(form){form.hidden=!form.hidden;const tienePrefs=obtenerFormasPagoPreferidas().length>0;edit.textContent=form.hidden?(tienePrefs?'⚙️ Cambiar tarjetas':'⚙️ Elegir tarjetas'):'✕ Cerrar'}return;}
   const showAll=e.target.closest('[data-show-all-payments]');
-  if(showAll){guardarFormasPagoPreferidas([]);const card=showAll.closest('.payment-preference-box');if(card){card.outerHTML=paymentPreferencesHTML()}const id=productModalContent.querySelector('.product-detail-action')?.href;const current=offers.find(x=>destinoOferta(x)===id);if(current)productModalContent.innerHTML=productDetailHTML(current);renderLatest();render();return;}
+  if(showAll){guardarFormasPagoPreferidas([]);const card=showAll.closest('.payment-preference-box');if(card){card.outerHTML=paymentPreferencesHTML()}const id=productModalContent.querySelector('.product-detail-action')?.href;const current=offers.find(x=>destinoOferta(x)===id);if(current)productModalContent.innerHTML=productDetailHTML(current);renderCuponesBancarios();renderLatest();render();actualizarHeroInteractivo();return;}
   const f=e.target.closest('.quick-filter');if(f){const elegido=f.dataset.filter||'all';const nuevo=(elegido!=='all'&&filtroRapido===elegido)?'all':elegido;aplicarDepartamento(nuevo,f);return}const resetDepto=e.target.closest('#deptResetBtn');if(resetDepto){aplicarDepartamento('all');return}const c=e.target.closest('.copy-product-coupon');if(c){copiarTexto(c.dataset.code,'Cupón '+c.dataset.code+' copiado');return}const sh=e.target.closest('.share-product');if(sh){compartirProducto(sh.dataset.productId);return}const op=e.target.closest('[data-open-product]');if(op){openProductModal(op.dataset.openProduct);return}});document.addEventListener('submit',e=>{
   const form=e.target.closest('.payment-pref-form');
   if(!form)return;
@@ -1519,8 +1822,10 @@ if(banks.length){
   const modalId=history.state?.productId;
   const current=offers.find(x=>String(x.id_mlm||x.id)===String(modalId));
   if(current)productModalContent.innerHTML=productDetailHTML(current);
+  renderCuponesBancarios();
   renderLatest();
   render();
+  actualizarHeroInteractivo();
   toast(values.length?'Preferencias guardadas':'Se mostrarán todas las formas de pago');
 });
 document.addEventListener('click',e=>{const item=e.target.closest('.ending-card[data-ending-id]');if(item)openProductModal(item.dataset.endingId)});document.addEventListener('keydown',e=>{const item=e.target.closest?.('.ending-card[data-ending-id]');if(item&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openProductModal(item.dataset.endingId)}});document.addEventListener('keydown',e=>{const card=e.target.closest?.('.card[data-product-id]');if(!card||e.target.closest('a,button,input,select,textarea'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();openProductModal(card.dataset.productId)}});/* =========================================================
@@ -1688,7 +1993,7 @@ document.addEventListener('click', event => {
   if (enlaceOferta) {
     registrarEvento('oferta_click', {
       ...datosProductoAnalitica(enlaceOferta),
-      ubicacion: enlaceOferta.closest('#productModal') ? 'detalle_producto' : (enlaceOferta.closest('#ultima-oferta') ? 'podio_recientes' : 'tarjeta'),
+      ubicacion: enlaceOferta.closest('#productModal') ? 'detalle_producto' : (enlaceOferta.closest('#ultima-oferta') ? 'podio_recientes' : (enlaceOferta.closest('#inicio') ? 'hero_alerta_viva' : 'tarjeta')),
       detalles: { destino: limpiarTextoAnalitica(enlaceOferta.href, 300) }
     });
     return;
@@ -1897,3 +2202,352 @@ document.addEventListener('error', event => {
 }, true);
 
 init();setInterval(actualizarBarraEstado,60000);
+/* =========================================================
+   HERO INTERACTIVO V3: VITRINA GRANDE EN VIVO (WA / TG),
+   DOCK DE MÉTRICAS SIN CEROS Y BARRA FLOTANTE INTELIGENTE
+   ========================================================= */
+let heroLiveItems = [];
+let heroLiveIdx = 0;
+let heroLivePlatform = 'wa';
+let heroLivePausedUntil = 0;
+let hlcTouchX = 0;
+let hlcTouchY = 0;
+
+const HLC_REACTIONS_WA = [
+  ['🔥 28', '💸 16', '⚡ 12'],
+  ['🔥 19', '😍 11', '🛒 9'],
+  ['💸 24', '🔥 15', '👏 8']
+];
+
+const HLC_REACTIONS_TG = [
+  ['⚡ 34', '🔥 21', '👁 180'],
+  ['🔥 26', '💸 14', '👁 145'],
+  ['⚡ 29', '👍 17', '👁 210']
+];
+
+const floatingChannelsBar = document.querySelector('.floating-channels');
+function actualizarVisibilidadCanalesFlotantes() {
+  if (!floatingChannelsBar) return;
+  floatingChannelsBar.classList.toggle('is-hero-hidden', window.scrollY < 340);
+}
+window.addEventListener('scroll', actualizarVisibilidadCanalesFlotantes, { passive: true });
+actualizarVisibilidadCanalesFlotantes();
+
+function actualizarDockMetricasHero() {
+  const pool = ofertasUltimas48Horas().length ? ofertasUltimas48Horas() : offers;
+  const hoyCount = offers.filter(esOfertaDeHoy).length;
+
+  const eyebrowEl = $('#heroEyebrowText');
+  if (eyebrowEl) {
+    if (hoyCount >= 3) {
+      eyebrowEl.textContent = `Radar 24/7 · ${hoyCount} gangas detectadas hoy`;
+    } else if (pool.length > 0) {
+      eyebrowEl.textContent = `Radar 24/7 · ${pool.length} ofertas activas recientes`;
+    }
+  }
+
+  const couponCountEl = $('#couponCount');
+  const couponLabelEl = $('#couponCountLabel');
+  if (couponCountEl && couponLabelEl) {
+    if (Array.isArray(activeCoupons) && activeCoupons.length > 0) {
+      couponCountEl.textContent = String(activeCoupons.length);
+      couponLabelEl.textContent = activeCoupons.length === 1 ? 'cupón general' : 'cupones generales';
+    } else {
+      const maxPct = pool.reduce((acc, o) => {
+        const p = +o.p_act || 0;
+        const old = +o.p_orig || p;
+        const combo = mejorCombinacionPara(o);
+        const finalP = combo.mejorBanco ? combo.mejorBanco.precioFinal : (combo.diario ? combo.diario.precioFinal : p);
+        const calcPct = old > finalP ? Math.min(99, Math.round(((old - finalP) / old) * 100)) : (+o.pct_descuento || 0);
+        return Math.max(acc, calcPct);
+      }, 0);
+      couponCountEl.textContent = maxPct > 0 ? `-${maxPct}%` : '24/7';
+      couponLabelEl.textContent = maxPct > 0 ? 'descuento máx. hoy' : 'monitoreo activo';
+    }
+  }
+
+  const bankCountEl = $('#bankCount');
+  const bankLabelEl = $('#bankCountLabel');
+  if (bankCountEl && bankLabelEl) {
+    if (Array.isArray(activeBankCoupons) && activeBankCoupons.length > 0) {
+      bankCountEl.textContent = String(activeBankCoupons.length);
+      bankLabelEl.textContent = activeBankCoupons.length === 1 ? 'promo bancaria' : 'promos bancarias';
+    } else {
+      const conBeneficio = pool.filter(o => o.es_full || o.msi || /gratis/i.test(String(o.envio || ''))).length;
+      bankCountEl.textContent = conBeneficio > 0 ? String(conBeneficio) : '100%';
+      bankLabelEl.textContent = conBeneficio > 0 ? 'con envío FULL / MSI' : 'enlaces verificados';
+    }
+  }
+}
+
+function dibujarAlertaVivaHero(animar = false) {
+  const cardEl = $('#heroLiveCard');
+  if (!cardEl) return;
+
+  cardEl.classList.toggle('theme-wa', heroLivePlatform === 'wa');
+  cardEl.classList.toggle('theme-tg', heroLivePlatform === 'tg');
+
+  document.querySelectorAll('[data-hlc-platform]').forEach(btn => {
+    const activo = btn.dataset.hlcPlatform === heroLivePlatform;
+    btn.classList.toggle('is-active', activo);
+    btn.setAttribute('aria-selected', String(activo));
+  });
+
+  const subEl = $('#hlcChannelSub');
+  if (subEl) {
+    subEl.textContent = heroLivePlatform === 'wa'
+      ? 'Canal oficial · Silenciado 🔕'
+      : 'Canal público · Historial completo';
+  }
+
+  if (!heroLiveItems.length) return;
+  if (heroLiveIdx >= heroLiveItems.length) heroLiveIdx = 0;
+
+  const item = heroLiveItems[heroLiveIdx];
+  const idProd = String(item.id_mlm || item.id || '');
+  const basePrice = +item.p_act || 0;
+  const oldPrice = +item.p_orig || basePrice;
+  const combo = mejorCombinacionPara(item);
+  const finalPrice = combo.mejorBanco
+    ? combo.mejorBanco.precioFinal
+    : (combo.diario ? combo.diario.precioFinal : basePrice);
+  const ahorro = Math.max(0, oldPrice - finalPrice);
+  const pct = oldPrice > finalPrice
+    ? Math.min(99, Math.round((ahorro / oldPrice) * 100))
+    : (+item.pct_descuento || 0);
+
+  cardEl.classList.remove('is-loading');
+  if (animar) {
+    cardEl.classList.remove('is-switching');
+    void cardEl.offsetWidth;
+    cardEl.classList.add('is-switching');
+  }
+
+  const imgEl = $('#hlcImg');
+  const pctEl = $('#hlcPct');
+  const tagEl = $('#hlcTag');
+  const titleEl = $('#hlcTitle');
+  const priceEl = $('#hlcPrice');
+  const oldEl = $('#hlcOld');
+  const saveEl = $('#hlcSave');
+  const ageEl = $('#hlcAge');
+  const couponRow = $('#hlcCouponRow');
+  const couponCodeEl = $('#hlcCouponCode');
+  const couponBtn = $('#hlcCouponBtn');
+  const detailBtn = $('#hlcDetailBtn');
+  const buyBtn = $('#hlcBuyBtn');
+  const reactionsEl = $('#hlcReactions');
+  const indexEl = $('#hlcIndex');
+  const navEl = $('#hlcNav');
+
+  if (imgEl && item.img_url) {
+    imgEl.src = item.img_url;
+    imgEl.alt = item.titulo || 'Oferta reciente';
+  }
+  if (pctEl) {
+    pctEl.textContent = pct > 0 ? `-${pct}%` : 'OFERTA';
+  }
+  if (tagEl) {
+    if (combo.diario || combo.mejorBanco) {
+      tagEl.textContent = combo.mejorBanco && !combo.diario
+        ? `💳 Con ${cortarTexto(combo.mejorBanco.banco, 16)}`
+        : '🎟️ Cupón aplicable';
+    } else if (item.es_full) {
+      tagEl.textContent = '⚡ Envío gratis FULL';
+    } else if (/gratis/i.test(String(item.envio || ''))) {
+      tagEl.textContent = '🚚 Envío gratis';
+    } else {
+      tagEl.textContent = '🔥 Recién detectada';
+    }
+  }
+  if (titleEl) {
+    titleEl.textContent = item.titulo || 'Oferta detectada en Mercado Libre';
+  }
+  if (priceEl) {
+    priceEl.textContent = money(finalPrice);
+  }
+  if (oldEl) {
+    oldEl.textContent = oldPrice > finalPrice ? money(oldPrice) : '';
+  }
+  if (saveEl) {
+    if (ahorro >= 1) {
+      saveEl.textContent = `Ahorras ${money(Math.round(ahorro))}`;
+      saveEl.hidden = false;
+    } else {
+      saveEl.hidden = true;
+    }
+  }
+  if (ageEl) {
+    ageEl.textContent = age(item.fecha_captura).toLowerCase();
+  }
+
+  const codigoActivo = combo.diario ? combo.diario.codigo : (combo.mejorBanco ? combo.mejorBanco.codigo : '');
+  if (couponRow && couponCodeEl && couponBtn) {
+    if (codigoActivo) {
+      couponCodeEl.textContent = codigoActivo;
+      couponBtn.dataset.code = codigoActivo;
+      couponRow.hidden = false;
+    } else {
+      couponRow.hidden = true;
+    }
+  }
+
+  if (detailBtn) {
+    detailBtn.dataset.openProduct = idProd;
+  }
+  if (buyBtn) {
+    buyBtn.href = destinoOferta(item);
+    buyBtn.target = '_blank';
+    buyBtn.rel = 'nofollow noopener';
+    buyBtn.dataset.productId = idProd;
+  }
+
+  if (reactionsEl) {
+    const lista = (heroLivePlatform === 'wa' ? HLC_REACTIONS_WA : HLC_REACTIONS_TG)[heroLiveIdx % 3];
+    reactionsEl.innerHTML = lista.map(r => `<span>${esc(r)}</span>`).join('');
+  }
+
+  const single = heroLiveItems.length <= 1;
+  if (navEl) navEl.hidden = single;
+  document.querySelectorAll('.hlc-stage-arrow').forEach(btn => { btn.hidden = single; });
+  if (indexEl) indexEl.textContent = `Oferta ${heroLiveIdx + 1} de ${heroLiveItems.length}`;
+}
+
+function cambiarSlideHeroVivo(paso, manual = true) {
+  if (heroLiveItems.length <= 1) return;
+  const total = heroLiveItems.length;
+  heroLiveIdx = ((heroLiveIdx + paso) % total + total) % total;
+  if (manual) heroLivePausedUntil = Date.now() + 22000;
+  dibujarAlertaVivaHero(true);
+}
+
+function actualizarHeroInteractivo() {
+  actualizarDockMetricasHero();
+  heroLiveItems = obtenerTopRecientes(3);
+  if (heroLiveIdx >= heroLiveItems.length) heroLiveIdx = 0;
+  dibujarAlertaVivaHero(false);
+}
+
+function irASeccionDesdeStat(destino) {
+  let selector = '#ofertas';
+  if (destino === 'cupones') {
+    const secCupones = $('#cupones');
+    selector = secCupones && !secCupones.hidden ? '#cupones' : '#ultima-oferta';
+  } else if (destino === 'bancarios') {
+    const secBancos = $('#bancarios');
+    selector = secBancos && !secBancos.hidden ? '#bancarios' : '#ofertas';
+  }
+  const el = document.querySelector(selector);
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+document.addEventListener('click', e => {
+  const platBtn = e.target.closest('[data-hlc-platform]');
+  if (platBtn) {
+    heroLivePlatform = platBtn.dataset.hlcPlatform === 'tg' ? 'tg' : 'wa';
+    heroLivePausedUntil = Date.now() + 22000;
+    dibujarAlertaVivaHero(true);
+    return;
+  }
+
+  const stepBtn = e.target.closest('[data-hlc-step]');
+  if (stepBtn) {
+    cambiarSlideHeroVivo(Number(stepBtn.dataset.hlcStep) || 1, true);
+    return;
+  }
+
+  const statBtn = e.target.closest('.stat[data-stat-target]');
+  if (statBtn) {
+    irASeccionDesdeStat(statBtn.dataset.statTarget);
+  }
+});
+
+document.addEventListener('keydown', e => {
+  const statBtn = e.target.closest?.('.stat[data-stat-target]');
+  if (statBtn && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault();
+    irASeccionDesdeStat(statBtn.dataset.statTarget);
+  }
+});
+
+document.addEventListener('touchstart', e => {
+  const cardEl = e.target.closest?.('#heroLiveCard');
+  if (!cardEl || e.touches.length !== 1) return;
+  hlcTouchX = e.touches[0].clientX;
+  hlcTouchY = e.touches[0].clientY;
+}, { passive: true });
+
+document.addEventListener('touchend', e => {
+  const cardEl = e.target.closest?.('#heroLiveCard');
+  if (!cardEl || !hlcTouchX || heroLiveItems.length <= 1) return;
+  const dx = e.changedTouches[0].clientX - hlcTouchX;
+  const dy = e.changedTouches[0].clientY - hlcTouchY;
+  hlcTouchX = 0;
+  hlcTouchY = 0;
+  if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+    cambiarSlideHeroVivo(dx < 0 ? 1 : -1, true);
+  }
+}, { passive: true });
+
+setInterval(() => {
+  if (heroLiveItems.length <= 1 || document.hidden || Date.now() < heroLivePausedUntil) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const showcase = document.querySelector('#inicio .hero-phone-showcase');
+  if (!showcase || showcase.matches(':hover') || showcase.contains(document.activeElement)) return;
+  if (!productModal?.hidden || !alertsModal?.hidden) return;
+  cambiarSlideHeroVivo(1, false);
+}, 7500);
+/* Controles interactivos de la sección de Cupones Bancarios V4 */
+document.addEventListener('click', e => {
+  const favToggle = e.target.closest('[data-toggle-bank-pref]');
+  if (favToggle) {
+    const bankName = String(favToggle.dataset.toggleBankPref || '').trim();
+    if (!bankName) return;
+    const actuales = obtenerFormasPagoPreferidas();
+    const yaEstaba = esFormaPagoPreferida(bankName, actuales);
+    const nuevas = yaEstaba
+      ? actuales.filter(x => nombrePagoNormalizado(x) !== nombrePagoNormalizado(bankName))
+      : [...actuales, bankName];
+    guardarFormasPagoPreferidas(nuevas);
+
+    if (vistaBancariaActual === 'favs') {
+      renderCuponesBancarios();
+    } else {
+      document.querySelectorAll('#bankGrid .cp-ticket[data-bank-name]').forEach(cardEl => {
+        if (nombrePagoNormalizado(cardEl.dataset.bankName) === nombrePagoNormalizado(bankName)) {
+          const ahoraActivo = !yaEstaba;
+          cardEl.classList.toggle('is-fav-bank', ahoraActivo);
+          const btn = cardEl.querySelector('[data-toggle-bank-pref]');
+          if (btn) {
+            btn.classList.toggle('is-active', ahoraActivo);
+            btn.setAttribute('aria-pressed', String(ahoraActivo));
+            const iconSpan = btn.querySelector('span');
+            const textB = btn.querySelector('b');
+            if (iconSpan) iconSpan.textContent = ahoraActivo ? '★' : '☆';
+            if (textB) textB.textContent = ahoraActivo ? 'Tu tarjeta' : 'Mi tarjeta';
+          }
+        }
+      });
+      actualizarContadoresToolbarBancario();
+    }
+
+    renderLatest();
+    render();
+    actualizarHeroInteractivo();
+    toast(!yaEstaba ? `★ ${bankName} guardada en tus tarjetas` : `${bankName} retirada de tus tarjetas`);
+    return;
+  }
+
+  const viewBtn = e.target.closest('[data-bank-view]');
+  if (viewBtn) {
+    vistaBancariaActual = viewBtn.dataset.bankView === 'favs' ? 'favs' : 'all';
+    renderCuponesBancarios();
+    return;
+  }
+
+  const sortBtn = e.target.closest('[data-bank-sort]');
+  if (sortBtn) {
+    ordenBancarioActual = sortBtn.dataset.bankSort === 'min' ? 'min' : 'benefit';
+    renderCuponesBancarios();
+  }
+});
